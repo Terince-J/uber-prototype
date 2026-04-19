@@ -1,0 +1,1162 @@
+!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Uber — Surge Route Optimizer Prototype</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+  :root {
+    --uber-black: #000000;
+    --uber-white: #FFFFFF;
+    --uber-gray: #F6F6F6;
+    --uber-mid:  #EEEEEE;
+    --uber-text: #333333;
+    --uber-sub:  #767676;
+    --uber-green: #06C167;
+    --uber-green-dark: #04A058;
+    --uber-green-pale: #E6FAF1;
+    --surge: #E85D04;
+    --surge-pale: #FFF3ED;
+    --blue: #1A56DB;
+    --shadow: 0 2px 12px rgba(0,0,0,0.10);
+    --shadow-lg: 0 8px 32px rgba(0,0,0,0.15);
+  }
+
+  body {
+    background: #1a1a1a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    font-family: 'DM Sans', sans-serif;
+    padding: 24px 16px 48px;
+  }
+
+  /* ── PROTOTYPE SHELL ── */
+  .proto-header {
+    text-align: center;
+    margin-bottom: 20px;
+    color: #fff;
+  }
+  .proto-header h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+  }
+  .proto-header p {
+    font-size: 12px;
+    color: #888;
+    margin-top: 4px;
+  }
+
+  .step-indicator {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 16px;
+    align-items: center;
+  }
+  .step-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #444;
+    transition: all 0.3s;
+  }
+  .step-dot.active { background: var(--uber-green); transform: scale(1.3); }
+  .step-dot.done   { background: #666; }
+
+  /* ── PHONE SHELL ── */
+  .phone {
+    width: 375px;
+    min-height: 680px;
+    background: #fff;
+    border-radius: 40px;
+    overflow: hidden;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.08);
+    position: relative;
+  }
+
+  /* Status bar */
+  .status-bar {
+    background: var(--uber-black);
+    padding: 12px 24px 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: white;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .status-bar .time { font-family: 'Syne', sans-serif; font-weight: 700; }
+  .status-icons { display:flex; gap:6px; align-items:center; font-size:11px; }
+
+  /* Screen container */
+  .screen { display:none; flex-direction:column; min-height:620px; }
+  .screen.active { display:flex; }
+
+  /* ── SHARED COMPONENTS ── */
+  .nav-bar {
+    background: white;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--uber-mid);
+  }
+  .back-btn {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--uber-gray);
+    border: none;
+    cursor: pointer;
+    display: flex; align-items:center; justify-content:center;
+    font-size: 16px;
+    transition: background 0.2s;
+  }
+  .back-btn:hover { background: var(--uber-mid); }
+  .nav-title { font-family:'Syne',sans-serif; font-weight:700; font-size:16px; }
+
+  .btn-primary {
+    background: var(--uber-black);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 16px 24px;
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    width: 100%;
+    transition: transform 0.15s, opacity 0.15s;
+    letter-spacing: 0.3px;
+  }
+  .btn-primary:active { transform: scale(0.98); opacity: 0.9; }
+
+  .btn-green {
+    background: var(--uber-green);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 16px 24px;
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    width: 100%;
+    transition: transform 0.15s, background 0.2s;
+  }
+  .btn-green:active { transform: scale(0.98); background: var(--uber-green-dark); }
+
+  .screen-label {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    background: rgba(0,0,0,0.5);
+    color: white;
+    font-size: 9px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 20px;
+    letter-spacing: 0.5px;
+    z-index: 10;
+    font-family: 'Syne', sans-serif;
+  }
+  .screen-label.new-feature { background: var(--uber-green); }
+
+  /* ── SCREEN 1: HOME ── */
+  #s1 { background: white; }
+  .map-placeholder {
+    height: 320px;
+    background: linear-gradient(160deg, #e8f4f8 0%, #d4e9f0 30%, #c8e0ea 60%, #d0e8f2 100%);
+    position: relative;
+    overflow: hidden;
+  }
+  .map-grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(180,210,220,0.4) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(180,210,220,0.4) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+  .map-road-h {
+    position: absolute;
+    background: rgba(255,255,255,0.7);
+    height: 6px;
+    width: 100%;
+  }
+  .map-road-v {
+    position: absolute;
+    background: rgba(255,255,255,0.7);
+    width: 6px;
+    height: 100%;
+  }
+  .map-pin {
+    position: absolute;
+    left: 50%; top: 50%;
+    transform: translate(-50%, -60%);
+    font-size: 32px;
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,0.3));
+    animation: pin-bounce 2s ease-in-out infinite;
+  }
+  @keyframes pin-bounce {
+    0%,100% { transform: translate(-50%,-60%); }
+    50% { transform: translate(-50%,-70%); }
+  }
+  .map-logo {
+    position: absolute;
+    top: 16px; left: 16px;
+    font-family: 'Syne', sans-serif;
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--uber-black);
+    background: white;
+    padding: 6px 14px;
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+  }
+  .map-profile {
+    position: absolute;
+    top: 16px; right: 16px;
+    width: 38px; height: 38px;
+    border-radius: 50%;
+    background: var(--uber-black);
+    color: white;
+    display: flex; align-items:center; justify-content:center;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 14px;
+    box-shadow: var(--shadow);
+  }
+  .search-bar-container {
+    padding: 16px 16px 20px;
+    background: white;
+  }
+  .search-bar {
+    background: var(--uber-gray);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    transition: background 0.2s;
+    border: 2px solid transparent;
+  }
+  .search-bar:hover { background: var(--uber-mid); }
+  .search-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--uber-black); }
+  .search-text { font-size: 15px; color: var(--uber-sub); font-weight: 400; }
+  .quick-dest {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .dest-chip {
+    background: var(--uber-gray);
+    border-radius: 20px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    display: flex; align-items:center; gap:6px;
+    cursor: pointer;
+    border: none;
+    transition: background 0.2s;
+  }
+  .dest-chip:hover { background: var(--uber-mid); }
+
+  /* ── SCREEN 2: RIDE OPTIONS ── */
+  #s2 { background: white; }
+  .route-summary {
+    background: var(--uber-black);
+    padding: 16px 20px;
+    color: white;
+  }
+  .route-from-to {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .route-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .route-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .route-dot.origin { background: white; }
+  .route-dot.dest { background: var(--uber-green); }
+  .route-line { width: 1px; height: 16px; background: #444; margin-left: 3.5px; }
+  .surge-banner {
+    background: var(--surge-pale);
+    border-left: 4px solid var(--surge);
+    padding: 10px 16px;
+    margin: 12px 16px 0;
+    border-radius: 0 8px 8px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .surge-banner-text { font-size: 12px; color: var(--surge); font-weight: 600; }
+  .surge-multi { font-family:'Syne',sans-serif; font-size:18px; font-weight:800; color:var(--surge); }
+
+  .ride-options { padding: 12px 16px; flex:1; }
+  .ride-option {
+    border: 2px solid var(--uber-mid);
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+  }
+  .ride-option:hover { border-color: #aaa; }
+  .ride-option.selected { border-color: var(--uber-black); background: var(--uber-gray); }
+  .ride-icon { font-size: 28px; width: 44px; text-align:center; }
+  .ride-info { flex:1; }
+  .ride-name { font-family:'Syne',sans-serif; font-weight:700; font-size:14px; }
+  .ride-eta { font-size: 12px; color: var(--uber-sub); margin-top:2px; }
+  .ride-price { text-align:right; }
+  .price-original { font-size:11px; color:var(--uber-sub); text-decoration:line-through; }
+  .price-surge { font-family:'Syne',sans-serif; font-size:16px; font-weight:800; color:var(--surge); }
+  .price-normal { font-family:'Syne',sans-serif; font-size:16px; font-weight:700; }
+  .selected-badge {
+    position:absolute; top:8px; right:8px;
+    background: var(--uber-black);
+    color: white;
+    font-size: 9px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 20px;
+    font-family: 'Syne', sans-serif;
+  }
+  .confirm-bar {
+    padding: 16px;
+    border-top: 1px solid var(--uber-mid);
+    background: white;
+  }
+
+  /* ── SCREEN 3: OPTIMIZER OPT-IN (NEW FEATURE) ── */
+  #s3 { background: white; }
+  .optimizer-hero {
+    background: linear-gradient(135deg, #000 0%, #1a1a1a 100%);
+    padding: 24px 20px 20px;
+    color: white;
+  }
+  .optimizer-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--uber-green);
+    color: white;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 20px;
+    margin-bottom: 12px;
+    font-family: 'Syne', sans-serif;
+    letter-spacing: 0.5px;
+  }
+  .optimizer-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1.2;
+    margin-bottom: 6px;
+  }
+  .optimizer-sub { font-size: 13px; color: #aaa; line-height: 1.5; }
+
+  .fare-compare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 16px;
+    background: var(--uber-gray);
+    margin: 0;
+  }
+  .fare-box {
+    background: white;
+    border-radius: 12px;
+    padding: 14px;
+    border: 2px solid var(--uber-mid);
+  }
+  .fare-box.active { border-color: var(--uber-green); }
+  .fare-label { font-size: 10px; color: var(--uber-sub); font-weight: 600; letter-spacing: 0.5px; text-transform:uppercase; }
+  .fare-amount { font-family:'Syne',sans-serif; font-size:22px; font-weight:800; margin:4px 0; }
+  .fare-amount.surge-price { color: var(--surge); }
+  .fare-amount.opt-price { color: var(--uber-green-dark); }
+  .fare-detail { font-size: 11px; color: var(--uber-sub); }
+  .fare-savings-badge {
+    background: var(--uber-green-pale);
+    color: var(--uber-green-dark);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 20px;
+    display: inline-block;
+    margin-top: 4px;
+  }
+
+  .optimizer-toggle-section {
+    padding: 16px;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--uber-gray);
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    cursor: pointer;
+  }
+  .toggle-info { flex:1; }
+  .toggle-title { font-family:'Syne',sans-serif; font-size:14px; font-weight:700; }
+  .toggle-desc { font-size: 12px; color: var(--uber-sub); margin-top:2px; }
+  .toggle-switch {
+    width: 48px; height: 26px;
+    border-radius: 13px;
+    background: var(--uber-mid);
+    position: relative;
+    transition: background 0.3s;
+    flex-shrink:0;
+    margin-left: 12px;
+  }
+  .toggle-switch.on { background: var(--uber-green); }
+  .toggle-knob {
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: white;
+    position: absolute;
+    top: 3px; left: 3px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+    transition: left 0.3s;
+  }
+  .toggle-switch.on .toggle-knob { left: 25px; }
+
+  .benefit-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--uber-mid);
+    font-size: 13px;
+  }
+  .benefit-row:last-child { border-bottom: none; }
+  .benefit-icon { font-size: 16px; width: 24px; text-align:center; }
+
+  .fee-detail-link {
+    text-align: center;
+    color: var(--blue);
+    font-size: 12px;
+    font-weight: 600;
+    margin: 4px 0 12px;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  /* ── SCREEN 4: FEE MODAL ── */
+  #s4 { background: white; }
+  .modal-header {
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--uber-mid);
+  }
+  .modal-title { font-family:'Syne',sans-serif; font-size:18px; font-weight:800; }
+  .modal-sub { font-size:13px; color:var(--uber-sub); margin-top:4px; }
+  .fee-breakdown-list { padding: 16px 20px; flex:1; }
+  .fee-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--uber-mid);
+    font-size:14px;
+  }
+  .fee-line:last-child { border-bottom: none; }
+  .fee-line-label { color: var(--uber-text); }
+  .fee-line-amount { font-family:'Syne',sans-serif; font-weight:700; }
+  .fee-line.total .fee-line-label { font-weight:700; font-size:15px; }
+  .fee-line.total .fee-line-amount { font-size:18px; color:var(--uber-green-dark); }
+  .fee-line.optimizer .fee-line-amount { color: var(--uber-green-dark); }
+  .guarantee-box {
+    margin: 0 16px 16px;
+    background: var(--uber-green-pale);
+    border-radius: 12px;
+    padding: 14px 16px;
+    border-left: 4px solid var(--uber-green);
+  }
+  .guarantee-title { font-family:'Syne',sans-serif; font-size:13px; font-weight:700; color:var(--uber-green-dark); margin-bottom:4px; }
+  .guarantee-text { font-size:12px; color:var(--uber-green-dark); line-height:1.5; }
+  .driver-note {
+    margin: 0 16px 16px;
+    background: var(--uber-gray);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .driver-note-title { font-family:'Syne',sans-serif; font-size:12px; font-weight:700; margin-bottom:4px; }
+  .driver-note-text { font-size:12px; color:var(--uber-sub); line-height:1.5; }
+
+  /* ── SCREEN 5: BOOKING CONFIRMED ── */
+  #s5 { background: var(--uber-black); justify-content:center; align-items:center; }
+  .confirmed-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 32px;
+    text-align: center;
+    color: white;
+  }
+  .confirmed-icon {
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    background: var(--uber-green);
+    display: flex; align-items:center; justify-content:center;
+    font-size: 36px;
+    margin-bottom: 24px;
+    animation: pop-in 0.5s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  @keyframes pop-in {
+    from { transform: scale(0); opacity:0; }
+    to   { transform: scale(1); opacity:1; }
+  }
+  .confirmed-title { font-family:'Syne',sans-serif; font-size:26px; font-weight:800; margin-bottom:8px; }
+  .confirmed-sub { font-size:14px; color:#aaa; line-height:1.6; margin-bottom:28px; }
+  .optimizer-active-pill {
+    background: var(--uber-green);
+    color: white;
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 10px 20px;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 32px;
+    animation: pulse-green 2s ease-in-out infinite;
+  }
+  @keyframes pulse-green {
+    0%,100% { box-shadow: 0 0 0 0 rgba(6,193,103,0.4); }
+    50% { box-shadow: 0 0 0 10px rgba(6,193,103,0); }
+  }
+  .driver-card {
+    background: #1a1a1a;
+    border-radius: 16px;
+    padding: 16px;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .driver-avatar {
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    background: #333;
+    display: flex; align-items:center; justify-content:center;
+    font-size: 20px;
+  }
+  .driver-info { flex:1; text-align:left; }
+  .driver-name { font-family:'Syne',sans-serif; font-weight:700; font-size:15px; }
+  .driver-eta { font-size:12px; color:#aaa; margin-top:2px; }
+  .driver-rating { font-size:13px; color:var(--uber-green); font-weight:600; }
+
+  /* ── SCREEN 6: IN-RIDE ── */
+  #s6 { background: white; }
+  .inride-map {
+    height: 260px;
+    background: linear-gradient(160deg, #e0eff5 0%, #cce4ee 50%, #d4eaf4 100%);
+    position: relative;
+    overflow: hidden;
+  }
+  .route-path {
+    position: absolute;
+    top: 50%; left: 15%;
+    width: 70%;
+    height: 3px;
+    background: var(--uber-green);
+    transform: translateY(-50%);
+    border-radius: 2px;
+  }
+  .route-path::after {
+    content: '🚗';
+    position: absolute;
+    top: -14px;
+    left: 45%;
+    font-size: 20px;
+    animation: car-move 3s ease-in-out infinite alternate;
+  }
+  @keyframes car-move {
+    from { left: 20%; }
+    to   { left: 60%; }
+  }
+  .dest-marker {
+    position: absolute;
+    right: 15%; top: 30%;
+    font-size: 28px;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));
+  }
+  .optimizer-active-banner {
+    position: absolute;
+    bottom: 12px; left: 12px; right: 12px;
+    background: var(--uber-black);
+    color: white;
+    border-radius: 12px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: var(--shadow-lg);
+  }
+  .opt-banner-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--uber-green);
+    flex-shrink: 0;
+    animation: blink 1.5s ease-in-out infinite;
+  }
+  @keyframes blink {
+    0%,100% { opacity:1; }
+    50% { opacity:0.3; }
+  }
+  .opt-banner-text { font-size:12px; font-weight:600; font-family:'Syne',sans-serif; flex:1; }
+  .opt-banner-time { font-size:11px; color:var(--uber-green); font-weight:700; }
+
+  .inride-panel { padding: 16px; flex:1; }
+  .eta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .eta-main { font-family:'Syne',sans-serif; font-size:28px; font-weight:800; }
+  .eta-sub { font-size:13px; color:var(--uber-sub); }
+  .eta-badge {
+    background: var(--uber-green-pale);
+    color: var(--uber-green-dark);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-family: 'Syne', sans-serif;
+  }
+  .route-comparison {
+    background: var(--uber-gray);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+  .comparison-title { font-size:11px; font-weight:700; color:var(--uber-sub); letter-spacing:0.5px; text-transform:uppercase; margin-bottom:10px; }
+  .comparison-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+  .comparison-row:last-child { margin-bottom:0; }
+  .comp-label { color: var(--uber-text); }
+  .comp-val { font-family:'Syne',sans-serif; font-weight:700; }
+  .comp-val.better { color: var(--uber-green-dark); }
+  .comp-val.worse { color: var(--uber-sub); text-decoration:line-through; }
+  .progress-bar {
+    height: 4px;
+    background: var(--uber-mid);
+    border-radius: 2px;
+    margin-bottom: 14px;
+    overflow:hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--uber-green);
+    border-radius: 2px;
+    width: 55%;
+    animation: progress-anim 3s ease-in-out infinite alternate;
+  }
+  @keyframes progress-anim { from { width:40%; } to { width:70%; } }
+
+  /* ── SCREEN 7: POST-RIDE ── */
+  #s7 { background: white; }
+  .postride-header {
+    background: var(--uber-black);
+    padding: 24px 20px;
+    color: white;
+    text-align: center;
+  }
+  .postride-title { font-family:'Syne',sans-serif; font-size:20px; font-weight:800; margin-bottom:6px; }
+  .postride-sub { font-size:13px; color:#aaa; }
+  .savings-hero {
+    background: var(--uber-green);
+    margin: 16px;
+    border-radius: 16px;
+    padding: 20px;
+    color: white;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .savings-hero::before {
+    content:'';
+    position:absolute;
+    top:-20px; right:-20px;
+    width:80px; height:80px;
+    border-radius:50%;
+    background:rgba(255,255,255,0.1);
+  }
+  .savings-label { font-size:11px; font-weight:700; letter-spacing:1px; text-transform:uppercase; opacity:0.8; margin-bottom:6px; }
+  .savings-number { font-family:'Syne',sans-serif; font-size:42px; font-weight:800; line-height:1; }
+  .savings-unit { font-size:14px; opacity:0.8; margin-top:4px; }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 0 16px 16px;
+  }
+  .stat-card {
+    background: var(--uber-gray);
+    border-radius: 12px;
+    padding: 14px;
+    text-align: center;
+  }
+  .stat-value { font-family:'Syne',sans-serif; font-size:20px; font-weight:800; margin-bottom:4px; }
+  .stat-value.green { color: var(--uber-green-dark); }
+  .stat-label { font-size:11px; color:var(--uber-sub); }
+  .rating-section {
+    padding: 0 16px 16px;
+  }
+  .rating-title { font-family:'Syne',sans-serif; font-size:14px; font-weight:700; margin-bottom:12px; }
+  .star-row { display:flex; gap:8px; justify-content:center; margin-bottom:16px; }
+  .star { font-size:28px; cursor:pointer; transition:transform 0.15s; }
+  .star:hover { transform:scale(1.2); }
+  .efficiency-badge {
+    background: var(--uber-green-pale);
+    border: 2px solid var(--uber-green);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .eff-icon { font-size:20px; }
+  .eff-text { font-size:12px; color:var(--uber-green-dark); font-weight:600; }
+
+  /* ── NAVIGATION DOTS ── */
+  .nav-dots-container {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  /* ── SCREEN LABELS ── */
+  .screen-number {
+    font-size: 10px;
+    color: #666;
+    text-align: center;
+    margin-top: 8px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+
+  /* Tap hint */
+  .tap-hint {
+    text-align:center;
+    color:#666;
+    font-size:11px;
+    margin-top:12px;
+    font-family:'DM Sans',sans-serif;
+  }
+  .tap-hint span { color:var(--uber-green); font-weight:600; }
+</style>
+</head>
+<body>
+
+<div class="proto-header">
+  <h1>🚗 UBER — SURGE ROUTE OPTIMIZER</h1>
+  <p>Clickable Prototype · Low Fidelity · MGMT 732 Rice Business</p>
+</div>
+
+<div class="step-indicator" id="stepIndicator">
+  <div class="step-dot active" id="dot-1"></div>
+  <div class="step-dot" id="dot-2"></div>
+  <div class="step-dot" id="dot-3"></div>
+  <div class="step-dot" id="dot-4"></div>
+  <div class="step-dot" id="dot-5"></div>
+  <div class="step-dot" id="dot-6"></div>
+  <div class="step-dot" id="dot-7"></div>
+</div>
+
+<div class="phone">
+  <!-- STATUS BAR -->
+  <div class="status-bar">
+    <span class="time">9:41</span>
+    <div class="status-icons">
+      <span>●●●</span>
+      <span>WiFi</span>
+      <span>🔋</span>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════ -->
+  <!-- SCREEN 1: HOME                                 -->
+  <!-- ══════════════════════════════════════════════ -->
+  <div class="screen active" id="s1">
+    <div class="screen-label">SCREEN 1 OF 7 — EXISTING</div>
+    <div class="map-placeholder">
+      <div class="map-grid"></div>
+      <div class="map-road-h" style="top:35%"></div>
+      <div class="map-road-h" style="top:65%"></div>
+      <div class="map-road-v" style="left:30%"></div>
+      <div class="map-road-v" style="left:70%"></div>
+      <div class="map-logo">Uber</div>
+      <div class="map-profile">M</div>
+      <div class="map-pin">📍</div>
+    </div>
+    <div class="search-bar-container">
+      <div class="search-bar" onclick="goTo(2)">
+        <div class="search-dot"></div>
+        <span class="search-text">Where to?</span>
+      </div>
+      <div class="quick-dest">
+        <button class="dest-chip" onclick="goTo(2)">🏢 Work</button>
+        <button class="dest-chip" onclick="goTo(2)">🏠 Home</button>
+        <button class="dest-chip" onclick="goTo(2)">✈️ Airport</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════ -->
+  <!-- SCREEN 2: RIDE OPTIONS (SURGE ACTIVE)          -->
+  <!-- ══════════════════════════════════════════════ -->
+  <div class="screen" id="s2">
+    <div class="screen-label">SCREEN 2 OF 7 — EXISTING</div>
+    <div class="nav-bar">
+      <button class="back-btn" onclick="goTo(1)">←</button>
+      <span class="nav-title">Choose a ride</span>
+    </div>
+    <div class="route-summary">
+      <div class="route-from-to">
+        <div class="route-row">
+          <div class="route-dot origin"></div>
+          <span style="font-size:13px;">Greenway Plaza</span>
+        </div>
+        <div class="route-line" style="margin-left:3.5px;"></div>
+        <div class="route-row">
+          <div class="route-dot dest"></div>
+          <span style="font-size:13px;">Downtown Houston</span>
+        </div>
+      </div>
+    </div>
+    <div class="surge-banner">
+      <div>
+        <div class="surge-banner-text">⚡ SURGE PRICING ACTIVE</div>
+        <div style="font-size:11px;color:#c45200;margin-top:2px;">Rush hour demand — 5:32 PM</div>
+      </div>
+      <div class="surge-multi">2.1×</div>
+    </div>
+    <div class="ride-options">
+      <div class="ride-option selected" id="uberx-option">
+        <div class="ride-icon">🚗</div>
+        <div class="ride-info">
+          <div class="ride-name">UberX</div>
+          <div class="ride-eta">4 min away · 23 min trip</div>
+        </div>
+        <div class="ride-price">
+          <div class="price-original">$16.20</div>
+          <div class="price-surge">$34.02</div>
+        </div>
+        <div class="selected-badge">SELECTED</div>
+      </div>
+      <div class="ride-option" onclick="selectRide(this)">
+        <div class="ride-icon">🚙</div>
+        <div class="ride-info">
+          <div class="ride-name">UberXL</div>
+          <div class="ride-eta">7 min away · 23 min trip</div>
+        </div>
+        <div class="ride-price">
+          <div class="price-original">$22.10</div>
+          <div class="price-surge">$46.41</div>
+        </div>
+      </div>
+      <div class="ride-option" onclick="selectRide(this)">
+        <div class="ride-icon">⭐</div>
+        <div class="ride-info">
+          <div class="ride-name">Uber Comfort</div>
+          <div class="ride-eta">6 min away · 23 min trip</div>
+        </div>
+        <div class="ride-price">
+          <div class="price-original">$28.50</div>
+          <div class="price-surge">$59.85</div>
+        </div>
+      </div>
+    </div>
+    <div class="confirm-bar">
+      <button class="btn-primary" onclick="goTo(3)">Confirm UberX — $34.02 →</button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════ -->
+  <!-- SCREEN 3: SURGE ROUTE OPTIMIZER OPT-IN (NEW)  -->
+  <!-- ══════════════════════════════════════════════ -->
+  <div class="screen" id="s3">
+    <div class="screen-label new-feature">SCREEN 3 OF 7 — ✦ NEW FEATURE</div>
+    <div class="optimizer-hero">
+      <div class="optimizer-tag">✦ NEW  ·  SURGE ROUTE OPTIMIZER</div>
+      <div class="optimizer-title">Get there faster.<br>Pay a little more.</div>
+      <div class="optimizer-sub">Unlock driver route flexibility during surge. Your fare is locked in — the driver finds the best path.</div>
+    </div>
+    <div class="fare-compare">
+      <div class="fare-box">
+        <div class="fare-label">Standard</div>
+        <div class="fare-amount surge-price">$34.02</div>
+        <div class="fare-detail">Predetermined route</div>
+        <div class="fare-detail" style="margin-top:4px;">⏱ ~23 min</div>
+      </div>
+      <div class="fare-box active">
+        <div class="fare-label">With Optimizer</div>
+        <div class="fare-amount opt-price">$36.52</div>
+        <div class="fare-detail">Driver picks best route</div>
+        <div class="fare-savings-badge">Save ~4 min ⚡</div>
+      </div>
+    </div>
+    <div class="optimizer-toggle-section">
+      <div class="toggle-row" onclick="toggleOptimizer()">
+        <div class="toggle-info">
+          <div class="toggle-title">Add Route Optimizer</div>
+          <div class="toggle-desc">+$2.50 · Fare locked at acceptance</div>
+        </div>
+        <div class="toggle-switch on" id="toggleSwitch">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+      <div class="benefit-row"><div class="benefit-icon">🔒</div>Fare locked — won't change after ride</div>
+      <div class="benefit-row"><div class="benefit-icon">🛣️</div>Driver free to take fastest route</div>
+      <div class="benefit-row"><div class="benefit-icon">🤝</div>Driver's pay protected regardless of route</div>
+      <div class="fee-detail-link" onclick="goTo(4)">View full fee breakdown →</div>
+      <button class="btn-green" onclick="goTo(5)">Confirm with Optimizer — $36.52</button>
+      <div style="height:8px;"></div>
+      <button class="btn-primary" onclick="goTo(5)" style="background:#555;font-size:13px;padding:12px;">Skip — Keep Standard $34.02</button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════ -->
+  <!-- SCREEN 4: FEE BREAKDOWN MODAL (NEW)            -->
+  <!-- ══════════════════════════════════════════════ -->
+  <div class="screen" id="s4">
+    <div class="screen-label new-feature">SCREEN 4 OF 7 — ✦ NEW FEATURE</div>
+    <div class="nav-bar">
+      <button class="back-btn" onclick="goTo(3)">←</button>
+      <span class="nav-title">Fee Breakdown</span>
+    </div>
+    <div class="fee-breakdown-list">
+      <div class="fee-line">
+        <span class="fee-line-label">Base fare</span>
+        <span class="fee-line-amount">$16.20</span>
+      </div>
+      <div class="fee-line">
+        <span class="fee-line-label">Surge multiplier (2.1×)</span>
+        <span class="fee-line-amount" style="color:var(--surge);">+$17.82</span>
+      </div>
+      <div class="fee-line optimizer">
+        <span class="fee-line-label">✦ Route Optimizer fee</span>
+        <span class="fee-line-amount">+$2.50</span>
+      </div>
+      <div class="fee-line" style="border-top:2px solid #eee; padding-top:14px;">
+        <span class="fee-line-label" style="color:var(--uber-sub);font-size:12px;">Taxes & fees</span>
+        <span class="fee-line-amount" style="color:var(--uber-sub);font-size:12px;">$0.00</span>
+      </div>
+      <div class="fee-line total">
+        <span class="fee-line-label">Total with Optimizer</span>
+        <span class="fee-line-amount">$36.52</span>
+      </div>
+    </div>
+    <div class="guarantee-box">
+      <div class="guarantee-title">🔒 Fare Lock Guarantee</div>
+      <div class="guarantee-text">Your $36.52 fare is locked the moment your driver accepts. No surprises after the ride — even if the route changes.</div>
+    </div>
+    <div class="driver-note">
+      <div class="driver-note-title">🤝 How this helps your driver</div>
+      <div class="driver-note-text">Your driver's fare is also protected. They won't be penalized for taking a smarter, faster route to get you there.</div>
+    </div>
+    <div style="padding:0 16px 16px;">
+      <button class="btn-green" onclick="goTo(5)">Confirm — $36.52</button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════ -->
+  <!-- SCREEN 5: BOOKING CONFIRMED                    -->
+  <!-- ══════════════════════════════════════════════ -->
+  <div class="screen" id="s5">
+    <div class="screen-label new-feature">SCREEN 5 OF 7 — ✦ NEW FEATURE</div>
+    <div class="confirmed-content">
+      <div class="confirmed-icon">✓</div>
+      <div class="confirmed-title">You're all set,<br>Marcus.</div>
+      <div class="confirmed-sub">Your driver is on the way.<br>Route Optimizer is active — your fare is locked at $36.52.</div>
+      <div class="optimizer-active-pill">
+        <span>✦</span>
+        <span>Route Optimizer Active</span>
+      </div>
+      <div class="driver-card">
+        <div class="driver-avatar">👨</div>
+        <div class="driver-info">
+          <div class="driver-name">David K.</div>
+          <div class="driver-eta">Arriving in 4 min · Toyota Camry · Silver</div>
+        </div>
+        <div class="driver-rating">★ 4.92</div>
+      </div>
+      <button class="btn-primary" style="background:#222;" onclick="goTo(6)">View ride →</button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════ -->
+  <!-- SCREEN 6: IN-RIDE — OPTIMIZER ACTIVE (NEW)     -->
+  <!-- ══════════════════════════════════════════════ -->
+  <div class="screen" id="s6">
+    <div class="screen-label new-feature">SCREEN 6 OF 7 — ✦ NEW FEATURE</div>
+    <div class="inride-map">
+      <div class="map-grid"></div>
+      <div class="route-path"></div>
+      <div class="dest-marker">🏢</div>
+      <div class="optimizer-active-banner">
+        <div class="opt-banner-dot"></div>
+        <div class="opt-banner-text">Route Optimizer Active</div>
+        <div class="opt-banner-time">~4 min saved</div>
+      </div>
+    </div>
+    <div class="inride-panel">
+      <div class="eta-row">
+        <div>
+          <div class="eta-main">~19 min</div>
+          <div class="eta-sub">Originally 23 min</div>
+        </div>
+        <div class="eta-badge">⚡ Optimized</div>
+      </div>
+      <div class="progress-bar"><div class="progress-fill"></div></div>
+      <div class="route-comparison">
+        <div class="comparison-title">Route Comparison</div>
+        <div class="comparison-row">
+          <span class="comp-label">Optimizer route</span>
+          <span class="comp-val better">~19 min ✓</span>
+        </div>
+        <div class="comparison-row">
+          <span class="comp-label">Default route</span>
+          <span class="comp-val worse">~23 min</span>
+        </div>
+        <div class="comparison-row">
+          <span class="comp-label">Your fare</span>
+          <span class="comp-val better">$36.52 — locked 🔒</span>
+        </div>
+      </div>
+      <button class="btn-primary" style="font-size:13px;padding:13px;" onclick="goTo(7)">Arrive at destination →</button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════ -->
+  <!-- SCREEN 7: POST-RIDE SUMMARY (NEW)              -->
+  <!-- ══════════════════════════════════════════════ -->
+  <div class="screen" id="s7">
+    <div class="screen-label new-feature">SCREEN 7 OF 7 — ✦ NEW FEATURE</div>
+    <div class="postride-header">
+      <div class="postride-title">You've arrived 🎉</div>
+      <div class="postride-sub">Here's how the Route Optimizer did</div>
+    </div>
+    <div class="savings-hero">
+      <div class="savings-label">TIME SAVED</div>
+      <div class="savings-number">4 min</div>
+      <div class="savings-unit">faster than the standard route</div>
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-value green">$36.52</div>
+        <div class="stat-label">Final fare (locked)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">19 min</div>
+        <div class="stat-label">Actual trip time</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value green">✓</div>
+        <div class="stat-label">Fare lock honored</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">★ 4.92</div>
+        <div class="stat-label">Driver rating</div>
+      </div>
+    </div>
+    <div class="rating-section">
+      <div class="efficiency-badge">
+        <div class="eff-icon">🛣️</div>
+        <div class="eff-text">Driver took an optimized route through Westheimer — saved 4 minutes vs. the default Hwy 59 path.</div>
+      </div>
+      <div class="rating-title">Rate your ride</div>
+      <div class="star-row">
+        <div class="star">★</div><div class="star">★</div><div class="star">★</div><div class="star">★</div><div class="star">★</div>
+      </div>
+      <button class="btn-green" onclick="goTo(1)">Done — Back to Home</button>
+    </div>
+  </div>
+
+</div><!-- /phone -->
+
+<div class="tap-hint">Tap the buttons to navigate · <span>Green screens = new feature</span></div>
+<div class="screen-number" id="screenNumber">Screen 1 of 7 — Home (Existing Uber)</div>
+
+<script>
+  const screenNames = [
+    "", // 0 unused
+    "Screen 1 of 7 — Home (Existing Uber)",
+    "Screen 2 of 7 — Ride Options + Surge (Existing Uber)",
+    "Screen 3 of 7 — ✦ Surge Route Optimizer Opt-In (NEW)",
+    "Screen 4 of 7 — ✦ Fee Breakdown Modal (NEW)",
+    "Screen 5 of 7 — ✦ Booking Confirmed — Optimizer Active (NEW)",
+    "Screen 6 of 7 — ✦ In-Ride — Optimizer Running (NEW)",
+    "Screen 7 of 7 — ✦ Post-Ride Summary (NEW)",
+  ];
+
+  let current = 1;
+
+  function goTo(n) {
+    // Hide all
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    // Show target
+    document.getElementById('s' + n).classList.add('active');
+    // Update dots
+    for (let i = 1; i <= 7; i++) {
+      const dot = document.getElementById('dot-' + i);
+      dot.className = 'step-dot';
+      if (i < n) dot.classList.add('done');
+      if (i === n) dot.classList.add('active');
+    }
+    // Update label
+    document.getElementById('screenNumber').textContent = screenNames[n];
+    current = n;
+    // Scroll to top
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function toggleOptimizer() {
+    const sw = document.getElementById('toggleSwitch');
+    sw.classList.toggle('on');
+  }
+
+  function selectRide(el) {
+    document.querySelectorAll('.ride-option').forEach(o => {
+      o.classList.remove('selected');
+      const badge = o.querySelector('.selected-badge');
+      if (badge) badge.remove();
+    });
+    el.classList.add('selected');
+    const badge = document.createElement('div');
+    badge.className = 'selected-badge';
+    badge.textContent = 'SELECTED';
+    el.appendChild(badge);
+  }
+</script>
+</body>
+</html>
